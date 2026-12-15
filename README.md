@@ -43,8 +43,8 @@ Optional configuration under the `Drawio` section:
 
 ## Supported versions
 
-- Umbraco 18: <!-- umbraco-releases 18 -->18.0.0 to 18.3.2<!-- /umbraco-releases --> (.NET 10)
-- Umbraco 17: <!-- umbraco-releases 17 -->17.0.0 to 17.8.2<!-- /umbraco-releases --> (.NET 10)
+- Umbraco 18: <!-- umbraco-releases 18 -->18.0.0 to 18.4.0<!-- /umbraco-releases --> (.NET 10)
+- Umbraco 17: <!-- umbraco-releases 17 -->17.0.0 to 17.9.0<!-- /umbraco-releases --> (.NET 10)
 
 ## Documentation
 
