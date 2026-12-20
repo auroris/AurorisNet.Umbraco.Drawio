@@ -19,6 +19,7 @@
     <PackageReference Include="Umbraco.Cms" />
     <PackageReference Include="Microsoft.Playwright" />
     <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <Compile Include="../AurorisNet.Umbraco.Drawio.Tests/TestSite.cs" Link="TestSite.cs" />
     <Using Include="Xunit" />
     <!-- The package's views again, as this site's own files at the same paths. Unlike the test assembly, this project

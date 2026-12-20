@@ -9,5 +9,7 @@
     <PackageVersion Include="Umbraco.Cms.DevelopmentMode.Backoffice" Version="[$(UmbracoVersion)]" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
     <PackageVersion Include="Microsoft.Playwright" Version="1.65.0" />
+    <!-- Umbraco 18.4.0 brings this in at 10.0.2, which has GHSA-jhxf-6qff-p2jg. Only the test projects restore it, and they ask for the fixed release. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 </Project>
