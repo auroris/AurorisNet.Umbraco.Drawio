@@ -169,7 +169,7 @@ public sealed partial class SiteTests
         Assert.True(content.MoveToRecycleBin(parent).Success);
         AssertMediaExists(above);
         AssertMediaExists(below);
-        Assert.True(content.EmptyRecycleBin(Constants.Security.SuperUserId).Success);
+        Assert.True(content.EmptyRecycleBin().Success);
         Assert.Null(content.GetById(parent.Id));
         Assert.Null(content.GetById(child.Id));
         AssertMediaDeleted(above);
