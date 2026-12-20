@@ -171,11 +171,12 @@ public sealed partial class SiteTests
     {
         var parent = await DiagramPage("retentionBranch");
         var content = Site.Services.GetRequiredService<IContentService>();
-        content.Save(parent);
+        // A page is published only below a published parent.
+        Assert.True(content.Save(parent).Success); Assert.True(content.Publish(parent, ["*"]).Success);
         var child = content.Create("Child", parent.Id, parent.ContentType.Alias);
         var diagram = DiagramImage(); var ordinary = DiagramImage(owned: false);
-        Pick(child, diagram); content.Save(child); content.Publish(child, ["*"]);
-        Pick(child, ordinary); content.Save(child);
+        Pick(child, diagram); Assert.True(content.Save(child).Success); Assert.True(content.Publish(child, ["*"]).Success);
+        Pick(child, ordinary); Assert.True(content.Save(child).Success);
         Assert.True(content.Delete(parent).Success);
         AssertMediaDeleted(diagram);
         AssertMediaExists(ordinary);
