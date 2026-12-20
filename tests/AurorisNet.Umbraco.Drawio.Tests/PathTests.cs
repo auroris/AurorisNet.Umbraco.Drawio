@@ -91,7 +91,9 @@ public sealed class PathTests
         var viewer = new Uri(new Uri("https://site.example"), DrawioPaths.ViewerUrl(new("/teams/Project #1"), source, "en"));
         Assert.Equal("/teams/Project%20%231/draw/viewer", viewer.AbsolutePath);
         Assert.Equal("", viewer.Fragment);
-        Assert.Equal(source, Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(viewer.Query)["url"]);
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(viewer.Query);
+        Assert.Equal(source, query["url"]);
+        Assert.Equal("en", query["lang"]);
     }
 
     [Theory]

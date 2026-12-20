@@ -66,6 +66,10 @@ public sealed class SettingsTests
     [InlineData("Drawio:DefaultLibraries", "general;;uml", "Drawio:DefaultLibraries must be library names")]
     [InlineData("Drawio:DefaultLibraries", "general;'x'", "Drawio:DefaultLibraries must be library names")]
     [InlineData("Drawio:LibraryGroup", "", "Drawio:LibraryGroup must not be empty")]
+    [InlineData("Drawio:Libraries:0:Id", "", "Drawio:Libraries:0:Id must be letters")]
+    [InlineData("Drawio:Libraries:0:Id", SixtyFour + "a", "Drawio:Libraries:0:Id must be letters")]
+    [InlineData("Drawio:Plugins:0:Name", SixtyFour + "a", "Drawio:Plugins:0:Name must be letters")]
+    [InlineData("Drawio:WebRoot", "draw\tfolder", "Drawio:WebRoot must be a folder path")]
     public void Invalid_settings_stop_the_site_with_a_reason(string key, string value, string message)
     {
         var settings = new Dictionary<string, string?>
@@ -79,6 +83,22 @@ public sealed class SettingsTests
         };
         var error = Assert.Throws<OptionsValidationException>(() => Bind(settings));
         Assert.Contains(error.Failures, failure => failure.StartsWith(message, StringComparison.Ordinal));
+    }
+
+    /// <summary>The usage guide allows a name of up to 64 characters.</summary>
+    [Fact]
+    public void The_longest_allowed_names_are_accepted()
+    {
+        var options = Bind(new()
+        {
+            ["Drawio:Plugins:0:Name"] = SixtyFour,
+            ["Drawio:Plugins:0:Url"] = "/p.js",
+            ["Drawio:Libraries:0:Id"] = SixtyFour,
+            ["Drawio:Libraries:0:Title"] = "Library",
+            ["Drawio:Libraries:0:Url"] = "/l.xml",
+        });
+        Assert.Equal(64, Assert.Single(options.Libraries).Id.Length);
+        Assert.Equal(SixtyFour, Assert.Single(options.Plugins).Name);
     }
 
     /// <summary>A settings file that spells out the empty default must not stop the site.</summary>
@@ -107,6 +127,8 @@ public sealed class SettingsTests
     [Fact]
     public void An_unknown_handling_is_refused() => Assert.Contains("Drawio:SupersededImages must be RecycleBin, Delete or Keep.",
         new DrawioOptionsValidation().Validate(null, new DrawioOptions { SupersededImages = (SupersededImageHandling)7 }).Failures!);
+
+    private const string SixtyFour = "site-shapes_0123456789_abcdefghijklmnopqrstuvwxyz_ABCDEFGHIJKLMN";
 
     private static DrawioOptions Bind(Dictionary<string, string?> settings)
     {
