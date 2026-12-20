@@ -1,9 +1,11 @@
+using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using Drawio;
 using Microsoft.AspNetCore.Mvc;
 using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.IO;
+using Umbraco.Cms.Core.Models;
 using Umbraco.Cms.Core.Models.Blocks;
 using Umbraco.Cms.Core.PropertyEditors;
 using Umbraco.Cms.Core.Services;
@@ -17,12 +19,27 @@ namespace AurorisNet.Umbraco.Drawio.Tests;
 public sealed class DiagramTestController(IUmbracoContextFactory contexts) : Controller
 {
     [HttpGet("/test/diagram/{id:int}")]
-    public IActionResult Diagram(int id)
+    public IActionResult Diagram(int id, string? culture = null)
     {
         using var context = contexts.EnsureUmbracoContext();
         var content = context.UmbracoContext.Content?.GetById(id);
         var block = content?.Value<BlockListModel>("diagrams")?.FirstOrDefault();
-        return block is null ? NotFound() : View("~/Views/Partials/Drawio/Diagram.cshtml", block.Content);
+        if (block is null) return NotFound();
+        var view = View("~/Views/Partials/Drawio/Diagram.cshtml", block.Content);
+        return culture is null ? view : new InCulture(CultureInfo.GetCultureInfo(culture), view);
+    }
+
+    /// <summary>
+    /// Renders as a request for a page in that language does. Umbraco takes a request's culture from the page it routes
+    /// to, and this address is no page.
+    /// </summary>
+    private sealed class InCulture(CultureInfo culture, IActionResult view) : IActionResult
+    {
+        public async Task ExecuteResultAsync(ActionContext context)
+        {
+            CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = culture;
+            await view.ExecuteResultAsync(context);
+        }
     }
 }
 
@@ -200,6 +217,48 @@ public sealed partial class SiteTests
         var blank = await Render("   ", "   ");
         Assert.DoesNotContain("<figcaption", blank);
         Assert.Contains("alt=\"Open diagram\"", blank);
+    }
+
+    /// <summary>The site words the fallback in its own languages with the <c>Drawio.OpenDiagram</c> dictionary item.</summary>
+    [Fact]
+    public async Task The_dictionary_item_words_the_fallback_text_in_the_requests_language()
+    {
+        var languages = Site.Services.GetRequiredService<ILanguageService>();
+        var french = (await languages.CreateAsync(new Language("fr-CA", "French (Canada)"), Constants.Security.SuperUserKey)).Result;
+        var dictionary = Site.Services.GetRequiredService<IDictionaryItemService>();
+        var item = new DictionaryItem("Drawio.OpenDiagram") { Translations = [new DictionaryTranslation(french, "Ouvrir le diagramme")] };
+        Assert.True((await dictionary.CreateAsync(item, Constants.Security.SuperUserKey)).Success);
+        try
+        {
+            var page = await DiagramPage("renderDictionary");
+            var content = Site.Services.GetRequiredService<IContentService>();
+            Pick(page, DiagramImage(), openInViewer: true);
+            Assert.True(content.Save(page).Success);
+            Assert.True(content.Publish(page, ["*"]).Success);
+
+            // The item names the image, and the viewer link around it, for a visitor reading French.
+            var translated = await Http.GetStringAsync($"/test/diagram/{page.Id}?culture=fr-CA", Cancel);
+            Assert.Contains("alt=\"Ouvrir le diagramme\"", translated);
+            Assert.Contains("aria-label=\"Ouvrir le diagramme\"", translated);
+            Assert.DoesNotContain("Open diagram", translated);
+            // A regional culture the site has no language for reads its parent language's text.
+            Assert.Contains("alt=\"Ouvrir le diagramme\"", await Http.GetStringAsync($"/test/diagram/{page.Id}?culture=fr-CA-x-test", Cancel));
+            // A language the item has no text for keeps the package's own words.
+            var untranslated = await Http.GetStringAsync($"/test/diagram/{page.Id}?culture=de-DE", Cancel);
+            Assert.Contains("alt=\"Open diagram\"", untranslated);
+            Assert.Contains("aria-label=\"Open diagram\"", untranslated);
+
+            // An alternative text or a caption still comes first.
+            Pick(page, DiagramImage(), caption: "Rez-de-chaussee");
+            Assert.True(content.Save(page).Success);
+            Assert.True(content.Publish(page, ["*"]).Success);
+            Assert.Contains("alt=\"Rez-de-chaussee\"", await Http.GetStringAsync($"/test/diagram/{page.Id}?culture=fr-CA", Cancel));
+        }
+        finally
+        {
+            // The other tests of this site expect the package's own words.
+            Assert.True((await dictionary.DeleteAsync(item.Key, Constants.Security.SuperUserKey)).Success);
+        }
     }
 
     [Fact]

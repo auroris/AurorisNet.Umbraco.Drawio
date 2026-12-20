@@ -128,6 +128,11 @@ internal sealed class TestSite(WebApplication app, string root, PathString pathB
         if (!fullRoot.StartsWith(temp, StringComparison.OrdinalIgnoreCase)
             || !Path.GetFileName(fullRoot).StartsWith("drawio-test-", StringComparison.Ordinal))
             throw new InvalidOperationException($"Unexpected test directory: {fullRoot}");
-        Directory.Delete(fullRoot, recursive: true);
+        // On Windows, SQLite and the log file can stay open for a moment after the site stops.
+        for (var attempt = 0; ; attempt++)
+        {
+            try { Directory.Delete(fullRoot, recursive: true); return; }
+            catch (IOException) when (attempt < 20) { Thread.Sleep(250); }
+        }
     }
 }

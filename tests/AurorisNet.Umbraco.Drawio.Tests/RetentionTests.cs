@@ -205,32 +205,45 @@ public sealed partial class SiteTests
         AssertMediaExists(ordinary);
     }
 
+    /// <summary>One setting value for one test, so the site's own options stay as the site read them.</summary>
+    private sealed class FixedOptions(DrawioOptions value) : Microsoft.Extensions.Options.IOptionsMonitor<DrawioOptions>
+    {
+        public DrawioOptions CurrentValue => value;
+        public DrawioOptions Get(string? name) => value;
+        public IDisposable? OnChange(Action<DrawioOptions, string?> listener) => null;
+    }
+
     [Theory]
     [InlineData(SupersededImageHandling.Keep)]
     [InlineData(SupersededImageHandling.RecycleBin)]
     public async Task The_media_adapter_honors_keep_and_recycle_options(SupersededImageHandling handling)
     {
-        var settings = Site.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<DrawioOptions>>().CurrentValue;
-        var previous = settings.SupersededImages;
-        try
+        // The site is set to delete. This cleanup has the test's own setting, and the same adapter, relations and media.
+        var retention = ActivatorUtilities.CreateInstance<DiagramMediaRetention>(Site.Services,
+            new FixedOptions(new DrawioOptions { SupersededImages = handling }));
+        var page = await DiagramPage("retention" + handling);
+        var content = Site.Services.GetRequiredService<IContentService>();
+        var image = DiagramImage(); Pick(page, image); Assert.True(content.Save(page).Success);
+        using (var scope = Site.Services.GetRequiredService<ICoreScopeProvider>().CreateCoreScope())
         {
-            settings.SupersededImages = handling;
-            var page = await DiagramPage("retention" + handling);
-            var content = Site.Services.GetRequiredService<IContentService>();
-            var image = DiagramImage(); Pick(page, image); Assert.True(content.Save(page).Success);
-            Assert.True(content.Delete(page).Success);
-            var retained = Assert.IsAssignableFrom<IMedia>(Site.Services.GetRequiredService<IMediaService>().GetById(image.Key));
-            Assert.Equal(handling == SupersededImageHandling.RecycleBin, retained.Trashed);
-            // Newer CMS versions hide recycled files; restoring must recover the original bytes on both versions.
-            if (retained.Trashed)
-                Assert.True(Site.Services.GetRequiredService<IMediaService>().Move(retained, Constants.System.Root).Success);
-            AssertMediaExists(retained);
-            using var stream = Site.Services.GetRequiredService<MediaFileManager>().FileSystem.OpenFile(ImagePath(retained));
-            using var restored = new MemoryStream();
-            await stream.CopyToAsync(restored, Cancel);
-            Assert.Equal(Png, restored.ToArray());
+            // Stand in for the site's handler, which is kept from hearing of this deletion and deleting the diagram.
+            retention.Deleting([page.Id]);
+            using (scope.Notifications.Suppress()) Assert.True(content.Delete(page).Success);
+            scope.Complete();
         }
-        finally { settings.SupersededImages = previous; }
+        Assert.Null(content.GetById(page.Id));
+        var retained = Assert.IsAssignableFrom<IMedia>(Site.Services.GetRequiredService<IMediaService>().GetById(image.Key));
+        Assert.Equal(handling == SupersededImageHandling.RecycleBin, retained.Trashed);
+        // Newer CMS versions hide recycled files; restoring must recover the original bytes on both versions.
+        if (retained.Trashed)
+            Assert.True(Site.Services.GetRequiredService<IMediaService>().Move(retained, Constants.System.Root).Success);
+        AssertMediaExists(retained);
+        using var stream = Site.Services.GetRequiredService<MediaFileManager>().FileSystem.OpenFile(ImagePath(retained));
+        using var restored = new MemoryStream();
+        await stream.CopyToAsync(restored, Cancel);
+        Assert.Equal(Png, restored.ToArray());
+        Assert.Equal(SupersededImageHandling.Delete,
+            Site.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<DrawioOptions>>().CurrentValue.SupersededImages);
     }
 
     private async Task<IContent> DiagramPage(string alias)
