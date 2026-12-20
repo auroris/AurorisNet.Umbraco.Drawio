@@ -12,7 +12,7 @@
     <DefineConstants>$(DefineConstants);APPLICATION_VIRTUAL_PATH_FIX</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(WithApplicationVirtualPathFix)' == 'true'">
-    <PackageReference Include="AurorisNet.Umbraco.ApplicationVirtualPathFix" VersionOverride="[18.3.2.1]" />
+    <PackageReference Include="AurorisNet.Umbraco.ApplicationVirtualPathFix" VersionOverride="[18.4.0.2]" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="$(EditorPackage)" VersionOverride="[$(DrawioPackageVersion)]" />
