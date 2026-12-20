@@ -43,9 +43,11 @@ public sealed record DiagramFigure(string? ImageUrl, string AltText, string? Cap
         if (diagram.OpenInViewer)
             href = string.IsNullOrEmpty(diagram.OriginalUrl) ? null
                 : DrawioPaths.ViewerUrl(context.Request.PathBase, diagram.OriginalUrl, CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+        // Umbraco hands over an empty text box as a blank string, not null, and that is no caption.
+        var caption = string.IsNullOrWhiteSpace(diagram.Caption) ? null : diagram.Caption;
         return new(diagram.ImageUrl,
-            string.IsNullOrWhiteSpace(diagram.AltText) ? diagram.Caption ?? diagram.Label : diagram.AltText,
-            string.IsNullOrWhiteSpace(diagram.Caption) ? null : diagram.Caption,
+            string.IsNullOrWhiteSpace(diagram.AltText) ? caption ?? diagram.Label : diagram.AltText,
+            caption,
             IsSafeLink(href) ? href : null,
             diagram.OpenInViewer ? "_blank" : diagram.LinkTarget,
             diagram.OpenInViewer ? diagram.Label : diagram.LinkName)
