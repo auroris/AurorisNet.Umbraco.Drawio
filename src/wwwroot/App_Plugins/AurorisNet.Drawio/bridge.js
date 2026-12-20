@@ -102,7 +102,8 @@ export function editableBytes(data) {
             const key = String.fromCharCode(...bytes.subarray(i+8, i+8+Math.min(14,len))).split('\0')[0];
             if (key === 'mxfile' || key === 'mxGraphModel') model = true;
         }
-        if (type === 'IEND' && model) return bytes;
+        // The image ends at its first IEND. A drawing after it is one no PNG reader, draw.io included, would find.
+        if (type === 'IEND') { if (model) return bytes; break; }
         i = end;
     }
     throw Error('The PNG does not contain an editable diagram.');

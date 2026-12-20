@@ -53,6 +53,16 @@ test('a PNG without the drawing is refused before it is uploaded', () => {
     assert.throws(() => editableBytes(dataUrl(png(header, end, chunk('tEXt', text('mxfile\0%3Cmxfile%3E'))))), refused);
 });
 
+test('the image ends at its first IEND chunk', () => {
+    const drawing = chunk('tEXt', text('mxfile\0%3Cmxfile%3E'));
+    // A second IEND after the drawing does not bring it back into the image.
+    assert.throws(() => editableBytes(dataUrl(png(header, chunk('IDAT', [1, 2, 3]), end, drawing, end))),
+        /does not contain an editable diagram/);
+    // Bytes that follow a complete diagram are not read, and the file is passed on whole.
+    const trailed = png(header, drawing, chunk('IDAT', [1, 2, 3]), end, chunk('tEXt', text('Comment\0later')), [0, 0, 0]);
+    assert.deepEqual(editableBytes(dataUrl(trailed)), trailed);
+});
+
 test('anything that is not a PNG data URL is refused', () => {
     assert.throws(() => editableBytes(dataUrl(new Uint8Array(64))), /Invalid diagram PNG/);
     assert.throws(() => editableBytes(dataUrl(png(header).subarray(0, 32))), /Invalid diagram PNG/);
