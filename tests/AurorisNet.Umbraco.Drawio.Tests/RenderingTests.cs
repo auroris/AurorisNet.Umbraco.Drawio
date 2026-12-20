@@ -154,6 +154,9 @@ public sealed partial class SiteTests
         Assert.DoesNotContain("<a ", await Render(false));
         Assert.DoesNotContain("<a ", await Render(null));
         Assert.DoesNotContain("<a ", await Render(false, [new { name = "Bad", url = "javascript:alert(1)", target = "" }]));
+        // A picked image with no drawing behind it gives the viewer nothing to open.
+        image = DiagramImage(owned: false);
+        Assert.DoesNotContain("<a ", await Render(true));
     }
 
     /// <summary>A linked image with no alternative text has no accessible name, so the fallback must end in real words.</summary>
