@@ -85,6 +85,23 @@ for (const major of [17, 18]) {
                 {...values[2], value:{src:'/media/svg/diagram.svg',temporaryFileId:files.svg}}, {...values[3], value:null}]
         }}]]);
     });
+
+    test(`on Umbraco ${major} the preview address changes with the media item's update date`, async () => {
+        const {api,media} = fixture(major);
+        media.variants = [{name:'Plan',updateDate:'2026-01-02T03:04:05Z'}];
+        globalThis.document = {baseURI:'https://site.example/umbraco/section/content'};
+        try {
+            const preview = await api.readPreview('image');
+            assert.equal(preview.url, 'https://site.example/media/test/diagram.png?rnd=2026-01-02T03%3A04%3A05Z');
+            assert.equal(preview.svgUrl, 'https://site.example/media/svg/diagram.svg?rnd=2026-01-02T03%3A04%3A05Z');
+            assert.equal(preview.sourceUrl, '/media/src/diagram.drawio');
+            // A diagram saved again shows its new image, which the browser would otherwise take from its cache.
+            media.variants[0].updateDate = '2026-02-03T00:00:00Z';
+            assert.equal((await api.readPreview('image')).url, 'https://site.example/media/test/diagram.png?rnd=2026-02-03T00%3A00%3A00Z');
+            media.values = [media.values[0]];
+            assert.equal((await api.readPreview('image')).svgUrl, undefined);
+        } finally { delete globalThis.document; }
+    });
 }
 
 test('media failures are reported to the editor', async () => {
