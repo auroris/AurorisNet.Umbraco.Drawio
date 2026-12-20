@@ -81,6 +81,67 @@ public sealed class SiteConfigurationTests
         Assert.Equal(HttpStatusCode.NotFound, obsoletePath.StatusCode);
     }
 
+    /// <summary>
+    /// The base package alone has no editor files. Its pages use diagrams.net, and the site still answers for everything
+    /// else under /draw/. RedirectMediaFiles is off here, so a link to a drawing downloads it.
+    /// </summary>
+    [Fact]
+    public async Task Without_a_local_editor_the_site_uses_diagrams_net_and_can_leave_drawio_links_alone()
+    {
+        await using var site = await TestSite.StartAsync(new Dictionary<string, string?> { ["Drawio:RedirectMediaFiles"] = "false" }, Cancel);
+        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = site.Address };
+        using (var settings = JsonDocument.Parse(await http.GetStringAsync("draw/settings", Cancel)))
+            Assert.Equal("https://embed.diagrams.net/", settings.RootElement.GetProperty("editorUrl").GetString());
+        using (var app = await http.GetAsync("draw/?lang=fr&ui=min", Cancel))
+        {
+            Assert.Equal(HttpStatusCode.Redirect, app.StatusCode);
+            Assert.Equal("https://app.diagrams.net/?lang=fr&ui=min", app.Headers.Location!.OriginalString);
+        }
+        // The stand-in web app in the site's draw folder is not served: nothing selected it.
+        using (var file = await http.GetAsync("draw/js/app.min.js", Cancel))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, file.StatusCode);
+            Assert.Equal(DrawioPaths.HostHeader, Assert.Single(file.Headers.GetValues("X-Drawio-Host")));
+            Assert.DoesNotContain("var App", await file.Content.ReadAsStringAsync(Cancel));
+        }
+        using (var page = await http.GetAsync("draw/editor", Cancel))
+        {
+            Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+            Assert.Contains("standalone.js", await page.Content.ReadAsStringAsync(Cancel));
+        }
+
+        var bytes = Encoding.UTF8.GetBytes("<mxfile><diagram>download</diagram></mxfile>");
+        site.Services.GetRequiredService<MediaFileManager>().FileSystem.AddFile("downloads/plan.drawio", new MemoryStream(bytes), true);
+        using (var link = await http.GetAsync("media/downloads/plan.drawio", Cancel))
+        {
+            Assert.Equal(HttpStatusCode.OK, link.StatusCode);
+            Assert.Null(link.Headers.Location);
+            Assert.Equal("application/xml", link.Content.Headers.ContentType!.MediaType);
+            Assert.Equal(bytes, await link.Content.ReadAsByteArrayAsync(Cancel));
+        }
+        // The editor's own reads do not depend on the redirect.
+        Assert.Equal(Convert.ToBase64String(bytes), await http.GetStringAsync("media/downloads/plan.drawio?drawio=base64", Cancel));
+    }
+
+    /// <summary>A Drawio:WebRoot that names no folder is a deployment mistake. The editor says so, and the site starts.</summary>
+    [Fact]
+    public async Task A_missing_editor_folder_answers_503_and_names_the_setting()
+    {
+        await using var site = await TestSite.StartAsync(new Dictionary<string, string?> { ["Drawio:WebRoot"] = "missing" }, Cancel);
+        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = site.Address };
+        foreach (var path in new[] { "draw/", "draw/js/app.min.js" })
+        {
+            using var response = await http.GetAsync(path, Cancel);
+            Assert.True(response.StatusCode == HttpStatusCode.ServiceUnavailable, $"{path}: {response.StatusCode}");
+            Assert.Contains("Drawio:WebRoot", await response.Content.ReadAsStringAsync(Cancel));
+        }
+        // The package's own answers under /draw/ need no editor files.
+        using var settings = JsonDocument.Parse(await http.GetStringAsync("draw/settings", Cancel));
+        Assert.Equal("/draw/", settings.RootElement.GetProperty("editorUrl").GetString());
+        using var script = await http.GetAsync("draw/js/PreConfig.js", Cancel);
+        Assert.Equal(HttpStatusCode.OK, script.StatusCode);
+    }
+
     [Fact]
     public async Task Hosted_settings_and_selfhosted_script_reflect_the_same_library_reload()
     {

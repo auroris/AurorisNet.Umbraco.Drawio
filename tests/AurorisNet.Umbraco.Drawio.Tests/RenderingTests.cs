@@ -62,7 +62,8 @@ public sealed partial class SiteTests
         var map = """
             {"viewBox":"0 0 40 20","links":[
               {"href":"/room","label":"Room A","shapes":[{"d":"M 0 0 H 12 V 8 Z","transform":"rotate(12)"}]},
-              {"href":"javascript:alert(1)","shapes":[{"d":"M 1 1 L 10 10"}]}]}
+              {"href":"javascript:alert(1)","shapes":[{"d":"M 1 1 L 10 10"}]},
+              {"href":"https://example.org/","newTab":true,"shapes":[{"d":"M 2 2 L 9 9","strokeWidth":6.5}]}]}
             """;
         var image = DiagramImage(map: map);
         var content = Site.Services.GetRequiredService<IContentService>();
@@ -83,6 +84,13 @@ public sealed partial class SiteTests
             Assert.Contains("href=\"/room\" aria-label=\"Room A\"", html);
             Assert.Contains("transform=\"rotate(12)\"", html);
             Assert.DoesNotContain("javascript:", html);
+            // A shape is clickable inside its outline, a line along its stroke. A region without a label is named by its address.
+            var shape = Regex.Match(html, "<path d=\"M 0 0 H 12 V 8 Z\"[^>]*>").Value;
+            Assert.Contains("pointer-events=\"fill\"", shape);
+            Assert.DoesNotContain("stroke-width", shape);
+            Assert.Matches("href=\"https://example\\.org/\" aria-label=\"https://example\\.org/\"\\s+target=\"_blank\" rel=\"noopener\"", html);
+            Assert.Matches("<path d=\"M 2 2 L 9 9\"[^>]*\\sstroke-width=\"6\\.5\"\\s+pointer-events=\"stroke\"", html);
+            Assert.DoesNotMatch("href=\"/room\"[^>]*target=", html);
         }
     }
 
@@ -132,6 +140,9 @@ public sealed partial class SiteTests
         var custom = await Render(false, links);
         Assert.Contains("href=\"https://example.org/diagram\"", custom);
         Assert.Contains("rel=\"noopener\"", custom);
+        // The link picker's title names a custom link; the viewer link is named by the dictionary item.
+        Assert.Contains("aria-label=\"Example\"", custom);
+        Assert.Contains("aria-label=\"Open diagram\"", viewerWithLink);
         var contentLink = await Render(false,
             [new { name = "This page", udi = $"umb://document/{page.Key:N}", url = (string?)null, target = "", queryString = "#diagram" }]);
         using (var context = Site.Services.GetRequiredService<IUmbracoContextFactory>().EnsureUmbracoContext())
@@ -143,6 +154,49 @@ public sealed partial class SiteTests
         Assert.DoesNotContain("<a ", await Render(false));
         Assert.DoesNotContain("<a ", await Render(null));
         Assert.DoesNotContain("<a ", await Render(false, [new { name = "Bad", url = "javascript:alert(1)", target = "" }]));
+    }
+
+    /// <summary>A linked image with no alternative text has no accessible name, so the fallback must end in real words.</summary>
+    [Fact]
+    public async Task The_image_is_described_by_its_alternative_text_then_its_caption_then_the_dictionary_item()
+    {
+        var page = await DiagramPage("renderDescriptions");
+        var image = DiagramImage();
+        var content = Site.Services.GetRequiredService<IContentService>();
+        async Task<string> Render(string? caption, string? altText)
+        {
+            Pick(page, image, caption: caption, altText: altText);
+            Assert.True(content.Save(page).Success);
+            Assert.True(content.Publish(page, ["*"]).Success);
+            return await Http.GetStringAsync($"/test/diagram/{page.Id}", Cancel);
+        }
+        var described = await Render("Ground floor", "Plan of the ground floor");
+        Assert.Contains("alt=\"Plan of the ground floor\"", described);
+        Assert.Contains("<figcaption>Ground floor</figcaption>", described);
+
+        var captioned = await Render("Ground floor", null);
+        Assert.Contains("alt=\"Ground floor\"", captioned);
+        Assert.Contains("<figcaption>Ground floor</figcaption>", captioned);
+
+        var uncaptioned = await Render(null, "Plan of the ground floor");
+        Assert.Contains("alt=\"Plan of the ground floor\"", uncaptioned);
+        Assert.DoesNotContain("<figcaption", uncaptioned);
+
+        var bare = await Render(null, null);
+        Assert.Contains("alt=\"Open diagram\"", bare);
+        Assert.DoesNotContain("<figcaption", bare);
+
+        // Both are plain text boxes, so markup typed into them is shown as text.
+        var markup = await Render("<b>Lobby</b>", "\"><script>alert(1)</script>");
+        Assert.Contains("<figcaption>&lt;b&gt;Lobby&lt;/b&gt;</figcaption>", markup);
+        Assert.DoesNotContain("<script>alert", markup);
+
+        // Text boxes that hold only spaces are empty ones.
+        var blankText = await Render("Ground floor", "   ");
+        Assert.Contains("alt=\"Ground floor\"", blankText);
+        var blank = await Render("   ", "   ");
+        Assert.DoesNotContain("<figcaption", blank);
+        Assert.Contains("alt=\"Open diagram\"", blank);
     }
 
     [Fact]

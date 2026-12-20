@@ -1,9 +1,11 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Drawio;
 using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.AspNetCore.Mvc.Razor.Compilation;
+using Microsoft.Extensions.Options;
 using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.Composing;
 using Umbraco.Cms.Core.DependencyInjection;
@@ -12,6 +14,7 @@ using Umbraco.Cms.Core.Manifest;
 using Umbraco.Cms.Core.Models;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Cms.Core.Strings;
+using Umbraco.Cms.Web.Common.ApplicationBuilder;
 
 namespace AurorisNet.Umbraco.Drawio.Tests;
 
@@ -55,6 +58,21 @@ public sealed class TestContributorComposer : IComposer
     private sealed class TestContributor : IDrawioScriptContributor
     {
         public string? PreConfig(DrawioScriptContext context) => $"window.SITE_CONFIG={{dataUrl:{DrawioScriptContext.Literal(context.SitePath + "/data/")}}};";
+    }
+}
+
+/// <summary>
+/// Registers the package by hand as well, as the usage guide tells a site without composer discovery to do. It runs after
+/// the package's own composer and refuses to stand in for it, so every site here is still set up by discovery.
+/// </summary>
+[ComposeAfter(typeof(DrawioComposer))]
+public sealed class ManualRegistrationComposer : IComposer
+{
+    public void Compose(IUmbracoBuilder builder)
+    {
+        if (builder.Services.All(service => service.ServiceType != typeof(DiagramMediaRetention)))
+            throw new InvalidOperationException("Composer discovery did not register the package.");
+        builder.AddDrawio();
     }
 }
 
@@ -119,6 +137,17 @@ public sealed partial class SiteTests(SiteFixture fixture) : IClassFixture<SiteF
         Assert.Contains("/Views/Partials/blocklist/Components/drawioDiagram.cshtml", paths);
     }
 
+    /// <summary>
+    /// <see cref="ManualRegistrationComposer"/> has called AddDrawio a second time. A second pipeline filter would run every
+    /// media and editor request through the package twice.
+    /// </summary>
+    [Fact]
+    public void Registering_the_package_twice_changes_nothing()
+    {
+        var filters = Site.Services.GetRequiredService<IOptions<UmbracoPipelineOptions>>().Value.PipelineFilters;
+        Assert.Single(filters, filter => filter.Name == "Drawio");
+    }
+
     /// <summary>The editor's files come from Drawio:WebRoot, with the header that tells an IIS operator where they came from.</summary>
     [Fact]
     public async Task The_editor_is_served_from_the_web_root()
@@ -168,6 +197,18 @@ public sealed partial class SiteTests(SiteFixture fixture) : IClassFixture<SiteF
 
         using var head = await Http.SendAsync(new HttpRequestMessage(HttpMethod.Head, "/draw/js/PreConfig.js"), Cancel);
         Assert.Equal(HttpStatusCode.OK, head.StatusCode);
+
+        // The site's own file of the same name follows the generated script, on its own line and after a semicolon.
+        var folder = Directory.CreateDirectory(Path.Combine(Site.Services.GetRequiredService<IWebHostEnvironment>().WebRootPath,
+            "App_Plugins", "AurorisNet.Drawio"));
+        var siteScript = Path.Combine(folder.FullName, "PostConfig.js");
+        await System.IO.File.WriteAllTextAsync(siteScript, "window.SITE_LOADED=true;", Cancel);
+        try
+        {
+            Assert.Equal(postScript + "\n;\nwindow.SITE_LOADED=true;", await Http.GetStringAsync("/draw/js/PostConfig.js", Cancel));
+            Assert.Equal(script, await Http.GetStringAsync("/draw/js/PreConfig.js", Cancel));
+        }
+        finally { System.IO.File.Delete(siteScript); }
     }
 
     /// <summary>The proxy returns media files as bytes or Base64, and nothing outside the media store.</summary>
@@ -212,6 +253,51 @@ public sealed partial class SiteTests(SiteFixture fixture) : IClassFixture<SiteF
         Assert.Equal(HttpStatusCode.OK, native.StatusCode);
         Assert.Equal("application/xml", native.Content.Headers.ContentType!.MediaType);
         Assert.Equal(bytes, await native.Content.ReadAsByteArrayAsync(Cancel));
+        Assert.Contains("Accept", native.Headers.Vary);
+    }
+
+    /// <summary>
+    /// The editor decodes whatever it receives as the whole diagram. A range or a validator that reached the media
+    /// pipeline would come back as a part of the file, or as "not modified" with no file at all.
+    /// </summary>
+    [Theory]
+    [InlineData("raw")]
+    [InlineData("base64")]
+    public async Task Diagram_reads_return_the_whole_file_to_ranged_and_conditional_requests(string format)
+    {
+        var bytes = Encoding.UTF8.GetBytes("<mxfile><diagram>headers</diagram></mxfile>");
+        Site.Services.GetRequiredService<MediaFileManager>().FileSystem.AddFile($"headertest/{format}.drawio", new MemoryStream(bytes), overrideIfExists: true);
+        var expected = format == "raw" ? bytes : Encoding.ASCII.GetBytes(Convert.ToBase64String(bytes));
+
+        // The file's own validators, as a browser that fetched the file earlier holds them.
+        using var plain = new HttpRequestMessage(HttpMethod.Get, $"/media/headertest/{format}.drawio");
+        plain.Headers.Accept.ParseAdd("application/xml");
+        using var original = await Http.SendAsync(plain, Cancel);
+        Assert.Equal(HttpStatusCode.OK, original.StatusCode);
+        var tag = Assert.IsType<EntityTagHeaderValue>(original.Headers.ETag);
+        var modified = Assert.IsType<DateTimeOffset>(original.Content.Headers.LastModified);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/media/headertest/{format}.drawio?drawio={format}");
+        request.Headers.Range = new RangeHeaderValue(0, 3);
+        request.Headers.IfNoneMatch.Add(tag);
+        request.Headers.IfModifiedSince = modified;
+        using var response = await Http.SendAsync(request, Cancel);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(expected, await response.Content.ReadAsByteArrayAsync(Cancel));
+        Assert.Equal(expected.Length, response.Content.Headers.ContentLength);
+        Assert.Equal(format == "raw" ? "application/octet-stream" : "text/plain", response.Content.Headers.ContentType!.MediaType);
+        // The answer describes the encoded copy, so it carries none of the file's validators and is not kept.
+        Assert.Null(response.Headers.ETag);
+        Assert.Null(response.Content.Headers.LastModified);
+        Assert.False(response.Headers.Contains("Accept-Ranges"));
+        var cache = Assert.IsType<CacheControlHeaderValue>(response.Headers.CacheControl);
+        Assert.True(cache.NoStore);
+        Assert.True(cache.Private);
+
+        using var head = await Http.SendAsync(new HttpRequestMessage(HttpMethod.Head, $"/media/headertest/{format}.drawio?drawio={format}"), Cancel);
+        Assert.Equal(HttpStatusCode.OK, head.StatusCode);
+        Assert.Equal(expected.Length, head.Content.Headers.ContentLength);
+        Assert.Empty(await head.Content.ReadAsByteArrayAsync(Cancel));
     }
 
     [Theory]
@@ -248,6 +334,8 @@ public sealed partial class SiteTests(SiteFixture fixture) : IClassFixture<SiteF
         using var response = await Http.GetAsync("/media/proxytest/plan.drawio", Cancel);
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.Equal("/draw/editor?url=%2Fmedia%2Fproxytest%2Fplan.drawio", response.Headers.Location!.OriginalString);
+        // The same address answers the editor with XML, so a cache must not hand one answer to the other request.
+        Assert.Contains("Accept", response.Headers.Vary);
         using var withQuery = await Http.GetAsync("/media/proxytest/plan.drawio?version=A%2BB", Cancel);
         var editor = new Uri(Site.Address, withQuery.Headers.Location!);
         Assert.Equal("/media/proxytest/plan.drawio?version=A%2BB", Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(editor.Query)["url"]);

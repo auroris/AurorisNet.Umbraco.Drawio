@@ -154,6 +154,29 @@ public sealed partial class SiteTests
         AssertMediaDeleted(image);
     }
 
+    /// <summary>Editors delete a page for good by emptying the bin, which names only the pages at the top of it.</summary>
+    [Fact]
+    public async Task Emptying_the_recycle_bin_deletes_the_diagrams_of_the_pages_in_it_and_below_them()
+    {
+        var parent = await DiagramPage("retentionEmptyBin");
+        var content = Site.Services.GetRequiredService<IContentService>();
+        var above = DiagramImage(); var below = DiagramImage(); var ordinary = DiagramImage(owned: false);
+        Pick(parent, above); Assert.True(content.Save(parent).Success); Assert.True(content.Publish(parent, ["*"]).Success);
+        var child = content.Create("Child", parent.Id, parent.ContentType.Alias);
+        // The child's diagram is left in its published version alone.
+        Pick(child, below); Assert.True(content.Save(child).Success); Assert.True(content.Publish(child, ["*"]).Success);
+        Pick(child, ordinary); Assert.True(content.Save(child).Success);
+        Assert.True(content.MoveToRecycleBin(parent).Success);
+        AssertMediaExists(above);
+        AssertMediaExists(below);
+        Assert.True(content.EmptyRecycleBin(Constants.Security.SuperUserId).Success);
+        Assert.Null(content.GetById(parent.Id));
+        Assert.Null(content.GetById(child.Id));
+        AssertMediaDeleted(above);
+        AssertMediaDeleted(below);
+        AssertMediaExists(ordinary);
+    }
+
     [Fact]
     public async Task A_rolled_back_deletion_keeps_the_media()
     {
@@ -254,7 +277,7 @@ public sealed partial class SiteTests
     }
 
     private static void Pick(IContent item, IMedia image, bool? openInViewer = null, object[]? link = null,
-        bool? svg = null, string? cssClass = null)
+        bool? svg = null, string? cssClass = null, string? caption = null, string? altText = null)
     {
         var key = Guid.NewGuid();
         item.SetValue("diagrams", JsonSerializer.Serialize(new
@@ -264,6 +287,8 @@ public sealed partial class SiteTests
             {
                 new { alias = "image", culture = (string?)null, segment = (string?)null, editorAlias = "Umbraco.MediaPicker3", value = new[] { new { key = Guid.NewGuid(), mediaKey = image.Key } } },
                 new { alias = "format", culture = (string?)null, segment = (string?)null, editorAlias = "Umbraco.TrueFalse", value = svg },
+                new { alias = "caption", culture = (string?)null, segment = (string?)null, editorAlias = "Umbraco.TextBox", value = caption },
+                new { alias = "altText", culture = (string?)null, segment = (string?)null, editorAlias = "Umbraco.TextBox", value = altText },
                 new { alias = "cssClass", culture = (string?)null, segment = (string?)null, editorAlias = "Umbraco.TextBox", value = cssClass },
                 new { alias = "openInViewer", culture = (string?)null, segment = (string?)null, editorAlias = "Umbraco.TrueFalse", value = openInViewer },
                 new { alias = "link", culture = (string?)null, segment = (string?)null, editorAlias = "Umbraco.MultiUrlPicker", value = link }
