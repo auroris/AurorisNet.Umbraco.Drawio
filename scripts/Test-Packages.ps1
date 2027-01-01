@@ -18,6 +18,16 @@ foreach ($id in @('AurorisNet.Umbraco.Drawio', 'AurorisNet.Umbraco.Drawio.Selfho
             }
             if ($distribution.FullName -match '(^|/)(WEB-INF|META-INF)/|\.map$') { throw 'The distribution includes server-only files or source maps.' }
             $base = $spec.SelectSingleNode("//*[local-name()='dependency'][@id='AurorisNet.Umbraco.Drawio']")
+            # A moved submodule must come with its notice. The notice is also where a person confirms the new release.
+            $reader = [IO.StreamReader]::new($zip.GetEntry('THIRD-PARTY-NOTICES.md').Open())
+            try { $notices = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            $drawio = Join-Path $repo 'external/drawio'
+            $release = (Get-Content -LiteralPath (Join-Path $drawio 'VERSION') -Raw).Trim()
+            $commit = git -C $drawio rev-parse HEAD
+            if ($LASTEXITCODE -ne 0) { throw 'Could not read the commit of the draw.io submodule.' }
+            if (-not $notices.Contains("draw.io $release, commit ``$commit``")) {
+                throw "THIRD-PARTY-NOTICES.md does not name the bundled draw.io $release, commit $commit."
+            }
             if ($base.version -ne "[$Version]") { throw "Expected exact base dependency [$Version], got $($base.version)." }
         } else {
             if ($distribution.Count -ne 0) { throw 'The base package contains a draw.io distribution.' }

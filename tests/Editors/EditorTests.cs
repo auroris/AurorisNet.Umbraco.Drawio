@@ -14,6 +14,38 @@ public sealed class EditorTests
     public Task Selfhosted_package_opens_and_saves_a_diagram_without_external_requests(string pathBase) =>
         OpenAndSaveDiagram(pathBase, selfhosted: true);
 
+    /// <summary>The bundled editor reads the library list and the plugin registry as the package writes them.</summary>
+    [Fact]
+    public async Task Selfhosted_editor_opens_a_configured_library_and_runs_a_configured_plugin()
+    {
+        var cancel = TestContext.Current.CancellationToken;
+        await using var site = await TestSite.StartAsync(new Dictionary<string, string?>
+        {
+            ["Drawio:Libraries:0:Id"] = "site-icons",
+            ["Drawio:Libraries:0:Title"] = "Site icons",
+            ["Drawio:Libraries:0:Url"] = "/App_Plugins/MySite/icons.xml",
+            ["Drawio:Plugins:0:Name"] = "notes",
+            ["Drawio:Plugins:0:Url"] = "/App_Plugins/MySite/notes.js",
+        }, cancel);
+        var folder = Directory.CreateDirectory(Path.Combine(site.Services.GetRequiredService<IWebHostEnvironment>().WebRootPath, "App_Plugins", "MySite"));
+        await File.WriteAllTextAsync(Path.Combine(folder.FullName, "icons.xml"), """
+            <mxlibrary>[{"xml":"&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"2\" parent=\"1\" vertex=\"1\"&gt;&lt;mxGeometry as=\"geometry\" width=\"40\" height=\"40\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;","w":40,"h":40,"title":"Square"}]</mxlibrary>
+            """, cancel);
+        await File.WriteAllTextAsync(Path.Combine(folder.FullName, "notes.js"),
+            "Draw.loadPlugin(ui => { document.documentElement.dataset.sitePlugin = typeof ui.editor.graph.getModel; });", cancel);
+
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Channel = "chrome" });
+        await using var context = await browser.NewContextAsync(new() { ServiceWorkers = ServiceWorkerPolicy.Block });
+        var page = await context.NewPageAsync();
+        var library = await page.RunAndWaitForResponseAsync(() => page.GotoAsync(new Uri(site.Address, "draw/editor?lang=en").AbsoluteUri),
+            response => response.Url.EndsWith("/App_Plugins/MySite/icons.xml", StringComparison.Ordinal), new() { Timeout = 60_000 });
+        Assert.True(library.Ok, $"The library returned HTTP {library.Status}.");
+        var editor = page.FrameLocator("iframe");
+        await editor.GetByText("Site icons", new() { Exact = true }).First.WaitForAsync(new() { Timeout = 60_000 });
+        await Assertions.Expect(editor.Locator("html")).ToHaveAttributeAsync("data-site-plugin", "function");
+    }
+
     /// <summary>
     /// A link to the editor cannot choose where draw.io sends a diagram, or with which key. draw.io reads these parameters
     /// from the query and, as JSON, from a fragment that starts with #P.
