@@ -1,0 +1,128 @@
+name: Temporary release check
+
+# Packs as release.yml does and checks the files in a second job, without publishing. Removed before this branch lands.
+on:
+  push:
+    branches: [release-jobs-check]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: temporary-release-check
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: pwsh
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: '1'
+
+jobs:
+  # Runs the code of the repository, its tests and its dependencies, so it can only read the repository.
+  pack:
+    name: Test and pack
+    # Linux checks out draw.io's files with their own line endings, so the package carries them byte for byte.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      versions: ${{ steps.version.outputs.versions }}
+      checksums: ${{ steps.files.outputs.checksums }}
+      notes: ${{ steps.notes.outputs.notes }}
+    env:
+      # Makes the build deterministic and, with Directory.Build.props, turns its warnings into errors.
+      ContinuousIntegrationBuild: 'true'
+    steps:
+      # The draw.io submodule comes at its pinned commit, with one commit of history, as fetch-depth applies to it too.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          submodules: true
+          persist-credentials: false
+
+      # global.json keeps the build on a .NET 10 SDK, whichever other SDKs the runner has.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Choose the version
+        id: version
+        uses: auroris/AurorisNet.Build/actions/version@review-fixes
+        with:
+          version: ${{ '' }}
+          bump: ${{ 'patch' }}
+          dry-run: ${{ true }}
+
+      # The site tests run on the newest supported Umbraco release. Other releases are tested on a developer's machine,
+      # as the README's Developing section describes.
+      - name: Test
+        if: ${{ true }}
+        run: |
+          node --test "tests/backoffice/*.test.mjs"
+          if ($LASTEXITCODE -ne 0) { throw 'The backoffice adapter tests failed.' }
+          dotnet test --project tests/AurorisNet.Umbraco.Drawio.Tests -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'The site tests failed.' }
+
+      - name: Pack
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          foreach ($project in @('src/AurorisNet.Umbraco.Drawio.csproj', 'selfhosted/AurorisNet.Umbraco.Drawio.Selfhosted.csproj')) {
+            dotnet pack $project -c Release "-p:Version=$env:RELEASE_VERSION" -o artifacts/packages
+            if ($LASTEXITCODE -ne 0) { throw "Could not pack $project $env:RELEASE_VERSION." }
+          }
+          ./scripts/Test-Packages.ps1 -Version $env:RELEASE_VERSION
+
+      - name: Open and save diagrams with both editor packages
+        if: ${{ true }}
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: xvfb-run -a pwsh -NoProfile -File ./scripts/Test-Editors.ps1 -Version $env:RELEASE_VERSION
+
+      # Name the draw.io release the Selfhosted package carries, above any notes from the run.
+      - name: Write the release notes
+        id: notes
+        env:
+          RELEASE_NOTES: ${{ 'A note.' }}
+        run: |
+          $drawio = (Get-Content external/drawio/VERSION -Raw).Trim()
+          $commit = git -C external/drawio rev-parse HEAD
+          $notes = "The Selfhosted package carries draw.io $drawio, commit [$($commit.Substring(0, 7))](https://github.com/jgraph/drawio/commit/$commit). The base package uses hosted diagrams.net."
+          if ($env:RELEASE_NOTES) { $notes = "$notes`n`n$env:RELEASE_NOTES" }
+          "notes<<END_OF_NOTES`n$notes`nEND_OF_NOTES" >> $env:GITHUB_OUTPUT
+
+      - name: Hand the packages over to the publish job
+        id: files
+        uses: auroris/AurorisNet.Build/actions/hand-over@review-fixes
+
+  check:
+    needs: pack
+    if: ${{ !cancelled() && needs.pack.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: auroris/AurorisNet.Build
+          ref: review-fixes
+          path: build
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages-${{ github.run_id }}
+          path: artifacts/packages
+      - env:
+          CHECKSUMS: ${{ needs.pack.outputs.checksums }}
+          VERSIONS: ${{ needs.pack.outputs.versions }}
+          NOTES: ${{ needs.pack.outputs.notes }}
+        run: |
+          ./build/scripts/Test-ReleaseFiles.ps1 -Folder artifacts/packages -Checksums $env:CHECKSUMS
+          "Versions: $env:VERSIONS"
+          "Notes: $env:NOTES"
+          $env:GITHUB_REPOSITORY = 'example/example'
+          $assets = @(Get-ChildItem artifacts/packages -File | Where-Object Extension -NotIn '.nupkg', '.snupkg' | ForEach-Object FullName)
+          ./build/scripts/Publish-GitHubRelease.ps1 -Versions $env:VERSIONS -Packages artifacts/packages -Assets ($assets -join "`n") -Notes $env:NOTES -DryRun
