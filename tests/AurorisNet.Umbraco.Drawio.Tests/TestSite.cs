@@ -5,7 +5,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Cms.Core.Sync;
-using Umbraco.Cms.Infrastructure.Examine;
 using Umbraco.Extensions;
 
 namespace AurorisNet.Umbraco.Drawio.Tests;
@@ -79,8 +78,8 @@ internal sealed class TestSite(WebApplication app, string root, PathString pathB
         // settings say, and on SQLite a write between a test's read and its next write stops that test for ten minutes.
         builder.Services.Replace(ServiceDescriptor.Singleton<IServerRoleAccessor, SingleServerRoleAccessor>());
         // In Umbraco 17.0 to 17.2 the first request starts a rebuild of the search indexes, which no test uses, and the rebuild writes
-        // its progress to the database for a minute, with the same effect. Current releases do not have this handler.
-        if (builder.Services.SingleOrDefault(descriptor => descriptor.ImplementationType == typeof(RebuildOnStartupHandler)) is { } rebuild)
+        // its progress to the database for a minute, with the same effect. Current releases do not use this handler, and it is obsolete there.
+        if (builder.Services.SingleOrDefault(descriptor => descriptor.ImplementationType?.Name == "RebuildOnStartupHandler") is { } rebuild)
             builder.Services.Remove(rebuild);
 
         var app = builder.Build();
