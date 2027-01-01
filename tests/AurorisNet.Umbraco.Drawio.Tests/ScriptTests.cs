@@ -20,6 +20,18 @@ public sealed class ScriptTests
     }
 
     /// <summary>
+    /// The URL parameters that choose a server or a key are removed before anything else in the script, so that a contributor
+    /// or the site's own PreConfig.js can still set one. EditorTests shows the effect on draw.io's own code.
+    /// </summary>
+    [Fact]
+    public void PreConfig_first_removes_the_URL_parameters_that_choose_a_server_or_a_key()
+    {
+        var script = DrawioScripts.PreConfig(new DrawioScriptContext("", new DrawioOptions()), []);
+        Assert.StartsWith("// Served by AurorisNet.Umbraco.Drawio.\nObject.keys(urlParams).forEach(function(p){if("
+            + "/^(export|gpt-url|.+-api-key|gitlab|gitlab-id|base|topBaseUrl)$/.test(p))delete urlParams[p];});\n" + Offline, script);
+    }
+
+    /// <summary>
     /// A configured library joins draw.io's standard set in DRAWIO_CONFIG under the configured sidebar group, and the script
     /// turns its path into an absolute URL.
     /// </summary>

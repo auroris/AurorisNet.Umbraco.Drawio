@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Playwright;
 
 namespace AurorisNet.Umbraco.Drawio.Tests;
@@ -12,6 +13,54 @@ public sealed class EditorTests
     [InlineData("/teams/Project #1")]
     public Task Selfhosted_package_opens_and_saves_a_diagram_without_external_requests(string pathBase) =>
         OpenAndSaveDiagram(pathBase, selfhosted: true);
+
+    /// <summary>
+    /// A link to the editor cannot choose where draw.io sends a diagram, or with which key. draw.io reads these parameters
+    /// from the query and, as JSON, from a fragment that starts with #P.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Selfhosted_editor_takes_no_server_or_key_from_its_address(bool fragment)
+    {
+        const string elsewhere = "elsewhere.example";
+        string[] names = ["export", "gpt-url", "gpt-api-key", "gemini-api-key", "claude-api-key", "gitlab", "gitlab-id", "base", "topBaseUrl"];
+        var values = names.ToDictionary(name => name, name => $"{elsewhere}/{name}");
+        var address = fragment
+            ? "draw/?embed=1&proto=json#P" + Uri.EscapeDataString(JsonSerializer.Serialize(values))
+            : "draw/?embed=1&proto=json&" + string.Join('&', values.Select(value => value.Key + "=" + value.Value));
+
+        var cancel = TestContext.Current.CancellationToken;
+        await using var site = await TestSite.StartAsync(new Dictionary<string, string?>(), cancel, default);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Channel = "chrome" });
+        await using var context = await browser.NewContextAsync(new() { ServiceWorkers = ServiceWorkerPolicy.Block });
+        await context.RouteAsync("**/*", route => site.Address.IsBaseOf(new Uri(route.Request.Url)) ? route.ContinueAsync() : route.AbortAsync());
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(new Uri(site.Address, address).AbsoluteUri);
+        // PostConfig.js runs after draw.io's code has read its parameters.
+        await page.WaitForFunctionAsync("typeof App === 'function' && window.ICONSEARCH_PATH === null", null, new() { Timeout = 60_000 });
+
+        Assert.Equal("1", await page.EvaluateAsync<string>("urlParams.embed"));
+        Assert.True(await page.EvaluateAsync<bool>("window.EXPORT_URL === null"));
+        Assert.Equal("https://gitlab.com", await page.EvaluateAsync<string>("window.DRAWIO_GITLAB_URL"));
+        // Every setting on the window, the editor and the graph, whatever draw.io calls it in a later release. A window string
+        // that starts with # is draw.io's copy of the address.
+        Assert.Empty(await page.EvaluateAsync<string[]>("""
+            elsewhere => {
+                const strings = Object.keys(window).filter(name => typeof window[name] === 'string' && !window[name].startsWith('#'));
+                const settings = {urlParams, Editor, EditorUi, App, Graph:Graph.prototype,
+                    window:Object.fromEntries(strings.map(name => [name, window[name]]))};
+                const found = [];
+                for (const [owner, object] of Object.entries(settings)) for (const name of Object.keys(object)) {
+                    let text;
+                    try { text = JSON.stringify(object[name]); } catch { continue; }
+                    if (text?.includes(elsewhere)) found.push(owner + '.' + name);
+                }
+                return found;
+            }
+            """, elsewhere));
+    }
 #else
     /// <summary>The base installation uses the live diagrams.net embed.</summary>
     [Theory]

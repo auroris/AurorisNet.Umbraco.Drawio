@@ -36,14 +36,21 @@ public static class DrawioScripts
 
     private const string Banner = "// Served by AurorisNet.Umbraco.Drawio.\n";
 
+    // The URL parameters that choose a server or a key: the export service, the AI services' address and keys, the GitLab
+    // server and its application ID, the address relative links start from, and the page a Google file picker answers.
+    private const string ServerParameters = "/^(export|gpt-url|.+-api-key|gitlab|gitlab-id|base|topBaseUrl)$/";
+
     /// <summary>
     /// <c>PreConfig.js</c>: keeps the editor offline and on this site, then names the extra libraries. draw.io otherwise
     /// offers cloud storage, an export server and its own hosted viewer, none of which an intranet site can reach.
+    /// draw.io's code runs after this script and lets some URL parameters replace its settings. The script removes the
+    /// parameters that choose a server or a key, so a link to the editor cannot send a diagram to a server its author picked.
     /// </summary>
     public static string PreConfig(DrawioScriptContext context, IEnumerable<IDrawioScriptContributor> contributors)
     {
         var options = context.Options;
         var script = new StringBuilder(Banner);
+        script.Append("Object.keys(urlParams).forEach(function(p){if(").Append(ServerParameters).Append(".test(p))delete urlParams[p];});\n");
         script.Append("window.DRAWIO_PUBLIC_BUILD=true;window.EXPORT_URL=null;window.DRAWIO_BASE_URL=null;window.DRAWIO_VIEWER_URL=null;")
             .Append("window.DRAWIO_LIGHTBOX_URL=null;window.DRAW_MATH_URL='math4/es5';urlParams.sync='manual';")
             .Append("window.DRAWIO_CONFIG=").Append(JsonSerializer.Serialize(Configuration(context))).Append(";\n");

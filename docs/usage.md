@@ -32,6 +32,8 @@ window.DRAWIO_CONFIG = { ...window.DRAWIO_CONFIG, defaultGridSize: 20 };
 
 For C#-generated script config, register `IDrawioScriptContributor`. Output order is package defaults → contributors → site file.
 
+The editor ignores the draw.io URL parameters that choose a server or a key: `export`, `gpt-url`, every `*-api-key`, `gitlab`, `gitlab-id`, `base` and `topBaseUrl`. A link to `/draw/` therefore cannot send a diagram to a server that the link's author picked. To use an export server of your own, set `window.EXPORT_URL` in the site's `PreConfig.js`.
+
 Hosted `diagrams.net` does not load plugins or script contributors, and requires CORS headers allowing `https://embed.diagrams.net` to fetch custom `Libraries`.
 
 ## Standalone editor (`/draw/editor`)
