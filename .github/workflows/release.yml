@@ -49,14 +49,16 @@ env:
   TESTINGPLATFORM_TELEMETRY_OPTOUT: '1'
 
 jobs:
-  release:
-    name: Test and publish
+  # Runs the code of the repository, its tests and its dependencies, so it can only read the repository.
+  pack:
+    name: Test and pack
     # Linux checks out draw.io's files with their own line endings, so the package carries them byte for byte.
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions:
-      contents: write
-      id-token: write
+    outputs:
+      versions: ${{ steps.version.outputs.versions }}
+      checksums: ${{ steps.files.outputs.checksums }}
+      notes: ${{ steps.notes.outputs.notes }}
     env:
       # Makes the build deterministic and, with Directory.Build.props, turns its warnings into errors.
       ContinuousIntegrationBuild: 'true'
@@ -120,9 +122,28 @@ jobs:
           if ($env:RELEASE_NOTES) { $notes = "$notes`n`n$env:RELEASE_NOTES" }
           "notes<<END_OF_NOTES`n$notes`nEND_OF_NOTES" >> $env:GITHUB_OUTPUT
 
+      - name: Hand the packages over to the publish job
+        id: files
+        uses: auroris/AurorisNet.Build/actions/hand-over@main
+
+  # Holds the rights to publish. So it runs only the shared publishing steps, on the files that the pack job handed over,
+  # and none of the code of the repository or its dependencies. A dry run ends before it, with those files as an artifact
+  # of the run.
+  publish:
+    name: Publish
+    needs: pack
+    if: ${{ !cancelled() && needs.pack.result == 'success' && !inputs.dry-run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
       - name: Publish
         uses: auroris/AurorisNet.Build/actions/publish@main
         with:
-          versions: ${{ steps.version.outputs.versions }}
-          dry-run: ${{ inputs.dry-run }}
-          notes: ${{ steps.notes.outputs.notes }}
+          versions: ${{ needs.pack.outputs.versions }}
+          checksums: ${{ needs.pack.outputs.checksums }}
+          attest: 'true'
+          notes: ${{ needs.pack.outputs.notes }}
