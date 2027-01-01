@@ -2,7 +2,7 @@
 
 ## Settings example
 
-An `Id` or `Name` allows up to 64 letters, digits, `-`, or `_` and must be unique. Every `Url` must be a same-site path; remote hosts are rejected.
+An `Id` or `Name` allows up to 64 letters, digits, `-`, or `_` and must be unique. A plugin cannot be named `tips`, which draw.io reserves for a plugin it has retired. Every `Url` must be a same-site path; remote hosts are rejected.
 
 ```json
 {

@@ -1,6 +1,10 @@
 # The workflows pin each action to a commit, which never moves on its own. Dependabot opens a pull request when an
 # action publishes a newer release, and .github/workflows/ci.yml tests and merges it. The New Umbraco releases workflow
-# follows Umbraco, the package's only shipped dependency.
+# follows Umbraco, the packages' only shipped NuGet dependency.
+#
+# The gitsubmodule entry watches the draw.io release that the Selfhosted package bundles. Dependabot reads the commits of
+# the branch in .gitmodules and offers the one with the highest release tag. Its pull request does not merge itself: CI
+# fails until THIRD-PARTY-NOTICES.md names the new release. See "Updating draw.io" in docs/developing.md.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -18,3 +22,15 @@ updates:
       github-actions:
         patterns:
           - "*"
+
+  - package-ecosystem: gitsubmodule
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    ignore:
+      # Patch and minor updates only, as above. A submodule's version is a commit, so update-types has no effect on it and
+      # the next major version is named here. Raise it when external/drawio moves to that version.
+      - dependency-name: external/drawio
+        versions:
+          - ">= 34"

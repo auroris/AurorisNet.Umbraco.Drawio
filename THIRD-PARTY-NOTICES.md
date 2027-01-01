@@ -13,11 +13,13 @@ The unmodified ES module and its Apache 2.0 license ship in
 - **What:** the draw.io web app, the `src/main/webapp` folder of
   [jgraph/drawio](https://github.com/jgraph/drawio), without its `WEB-INF` and `META-INF` folders
   and source maps. The `external/drawio` submodule pins the release; this package version carries
-  draw.io 31.4.5, commit `f3abfe0f082c18f7b4fee8a34c2d07b1987687fd`.
+  draw.io 33.0.9, commit `cdf72adce764bcc945fab900b1213df3013418ec`.
 - **Where:** `drawio/` in the Selfhosted NuGet package, and `DrawioDistribution/` in a site's output.
 - **Copyright:** © JGraph Ltd and draw.io contributors.
 - **Licence:** [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The full text ships
-  beside the web app as `DRAWIO-LICENSE.txt`.
+  beside the web app as `DRAWIO-LICENSE.txt`. draw.io's
+  [own notice](https://github.com/jgraph/drawio#license) adds a term for its icon sets and stencil libraries: they may
+  not be used in Atlassian products or in products for the Atlassian marketplace without written permission.
 - **Changes:** none. The package serves the files as they are, and answers for `js/PreConfig.js` and
   `js/PostConfig.js` itself instead of the stock copies, which the web app provides for that purpose.
 
