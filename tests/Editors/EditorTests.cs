@@ -44,10 +44,11 @@ public sealed class EditorTests
         Assert.Equal("1", await page.EvaluateAsync<string>("urlParams.embed"));
         Assert.True(await page.EvaluateAsync<bool>("window.EXPORT_URL === null"));
         Assert.Equal("https://gitlab.com", await page.EvaluateAsync<string>("window.DRAWIO_GITLAB_URL"));
-        // Every setting on the window, the editor and the graph, whatever draw.io calls it in a later release. A window string
-        // that starts with # is draw.io's copy of the address.
+        // Every setting on the window, the editor and the graph, whatever draw.io calls it in a later release. Copies of the
+        // address do not count: draw.io resolves relative links against the page's own, and a later release keeps the fragment.
         Assert.Empty(await page.EvaluateAsync<string[]>("""
             elsewhere => {
+                const address = location.href.split('#')[0];
                 const strings = Object.keys(window).filter(name => typeof window[name] === 'string' && !window[name].startsWith('#'));
                 const settings = {urlParams, Editor, EditorUi, App, Graph:Graph.prototype,
                     window:Object.fromEntries(strings.map(name => [name, window[name]]))};
@@ -55,7 +56,7 @@ public sealed class EditorTests
                 for (const [owner, object] of Object.entries(settings)) for (const name of Object.keys(object)) {
                     let text;
                     try { text = JSON.stringify(object[name]); } catch { continue; }
-                    if (text?.includes(elsewhere)) found.push(owner + '.' + name);
+                    if (text?.replaceAll(address, '').includes(elsewhere)) found.push(owner + '.' + name);
                 }
                 return found;
             }
