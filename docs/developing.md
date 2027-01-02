@@ -37,7 +37,7 @@ git -C external/drawio checkout v33.0.9
 3. Look for new URL parameters that choose a server or a key (`urlParams[` in `src/main/webapp/js/diagramly`) and add them to `DrawioScripts.ServerParameters`.
 4. Run the editor tests. They cover the parts of draw.io that the packages depend on: embed messages, export, libraries, plugins and the two configuration scripts.
 
-Dependabot opens a pull request when `dev` has a newer tagged release, and skips the commits without a tag. It leaves out a new major version until the `ignore` rule in `.github/dependabot.yml` is raised. Its pull request fails on the notice until someone has taken the steps above on its branch. The merge writes no release record, because the release scripts know NuGet and npm updates only. Start the **Release** workflow afterwards.
+Dependabot opens a pull request when `dev` has a newer tagged release, and skips the commits without a tag. It leaves out a new major version until the `ignore` rule in `.github/dependabot.yml` is raised. Its pull request fails on the notice until someone has taken the steps above on its branch. Start the **Release** workflow after the merge.
 
 ## Releases
 

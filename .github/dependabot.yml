@@ -1,6 +1,6 @@
 # The workflows pin each action to a commit, which never moves on its own. Dependabot opens a pull request when an
-# action publishes a newer release, and .github/workflows/ci.yml tests and merges it. The New Umbraco releases workflow
-# follows Umbraco, the packages' only shipped NuGet dependency.
+# action publishes a newer release, and .github/workflows/ci.yml tests and merges it. A new release of Umbraco,
+# the packages' only shipped NuGet dependency, is tested and added by hand.
 #
 # The gitsubmodule entry watches the draw.io release that the Selfhosted package bundles. Dependabot reads the commits of
 # the branch in .gitmodules, in the project's fork of draw.io, and offers the one with the highest release tag. Its pull
