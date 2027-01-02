@@ -3,9 +3,9 @@
 # follows Umbraco, the packages' only shipped NuGet dependency.
 #
 # The gitsubmodule entry watches the draw.io release that the Selfhosted package bundles. Dependabot reads the commits of
-# the branch in .gitmodules and offers the one with the highest release tag. Its pull request does not merge itself: CI
-# fails until THIRD-PARTY-NOTICES.md names the new release, and when draw.io has changed its license terms. See
-# "Updating draw.io" in docs/developing.md.
+# the branch in .gitmodules, in the project's fork of draw.io, and offers the one with the highest release tag. Its pull
+# request does not merge itself: CI fails until THIRD-PARTY-NOTICES.md names the new release, and when draw.io has
+# changed its license terms. See "Updating draw.io" in docs/developing.md.
 version: 2
 updates:
   - package-ecosystem: github-actions

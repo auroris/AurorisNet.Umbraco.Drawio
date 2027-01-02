@@ -1,5 +1,5 @@
 [submodule "external/drawio"]
 	path = external/drawio
-	url = https://github.com/jgraph/drawio.git
+	url = https://github.com/auroris/drawio.git
 	shallow = true
 	branch = dev

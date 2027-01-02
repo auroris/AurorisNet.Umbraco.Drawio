@@ -32,7 +32,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # The key opens the fork only. Without a fork in .gitmodules, the run just checks the newest release's terms.
+      # The key opens the fork only. docs/drawio-license.md says how to replace it.
       - name: Check the license terms and bring the fork up to date
         env:
           GH_TOKEN: ${{ github.token }}
@@ -40,7 +40,6 @@ jobs:
           FORK_KEY: ${{ secrets.DRAWIO_FORK_KEY }}
         run: |
           $url = git config --file .gitmodules submodule.external/drawio.url
-          if ($url -eq 'https://github.com/jgraph/drawio.git') { ./scripts/Sync-DrawioFork.ps1; exit $LASTEXITCODE }
           if (-not $env:FORK_KEY) { throw 'The secret DRAWIO_FORK_KEY is missing, so the fork cannot be brought up to date.' }
           $ssh = Join-Path $env:RUNNER_TEMP 'ssh'
           New-Item -ItemType Directory -Path $ssh | Out-Null
