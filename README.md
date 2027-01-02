@@ -1,3 +1,5 @@
+**This repo is archived, please see [AurorisNet.Umbraco.Utils](https://github.com/auroris/AurorisNet.Umbraco.Utils).**
+
 # draw.io
 
 Create, edit, and display [draw.io](https://www.drawio.com) diagrams in Umbraco 17 and 18.
