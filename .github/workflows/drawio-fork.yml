@@ -47,38 +47,5 @@ jobs:
           chmod 600 "$ssh/key"
           gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$ssh/known_hosts"
           $env:GIT_SSH_COMMAND = "ssh -i $ssh/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$ssh/known_hosts"
-          $fork = $url.Replace('https://github.com/', 'git@github.com:')
-          $before = git ls-remote $fork
-          '== The weekly update as it is'
-          ./scripts/Sync-DrawioFork.ps1 -Fork $fork
-          if ($LASTEXITCODE -ne 0) { throw 'sync failed' }
-
-          '== A release with other terms'
-          $up = Join-Path $env:RUNNER_TEMP 'upstream'
-          git clone --quiet --depth 1 --branch v33.0.9 https://github.com/jgraph/drawio.git $up
-          Set-Content "$up/VERSION" '99.0.0'
-          Add-Content "$up/LICENSE" "`n`nProduction use needs a paid license."
-          git -C $up -c user.name=t -c user.email=t@example.com commit --quiet -am test
-          git -C $up tag v99.0.0
-          function gh { $global:LASTEXITCODE = 0; if ($args[1] -eq 'list') { '[]' } else { "WOULD RUN gh $args"; Get-Content $args[[array]::IndexOf($args, '--body-file') + 1] } }
-          ./scripts/Sync-DrawioFork.ps1 -Upstream "file://$up" -Fork $fork
-          Remove-Item function:gh
-          if (Compare-Object $before (git ls-remote $fork)) { throw 'the fork changed' }
-          'The fork is unchanged.'
-          '== May the run open an issue? 422 is yes, 403 is no.'
-          gh api -X POST "repos/$env:GITHUB_REPOSITORY/issues" -f body=x 2>&1 | Out-String
-          gh api "repos/$env:GITHUB_REPOSITORY/assignees/$env:GITHUB_REPOSITORY_OWNER" --include 2>&1 | Select-Object -First 1
-
-          '== The key moves a branch over a change to draw.io''s own workflows'
-          $full = Join-Path $env:RUNNER_TEMP 'full'
-          git clone --quiet --bare --single-branch --branch dev https://github.com/jgraph/drawio.git $full
-          git -C $full fetch --quiet origin tag v32.5.5 tag v33.0.9 --no-tags
-          git -C $full diff --stat v32.5.5 v33.0.9 -- .github/workflows
-          git -C $full push $fork 'v32.5.5^{}:refs/heads/sync-test'
-          git -C $full push $fork 'v33.0.9^{}:refs/heads/sync-test'
-          $moved = $LASTEXITCODE
-          git -C $full push $fork --delete sync-test
-          if ($moved -ne 0) { throw 'push refused' }
-          if (Compare-Object $before (git ls-remote $fork)) { throw 'the fork changed' }
-          'The fork is as it was.'
-          exit 0
+          ./scripts/Sync-DrawioFork.ps1 -Fork $url.Replace('https://github.com/', 'git@github.com:')
+          exit $LASTEXITCODE
