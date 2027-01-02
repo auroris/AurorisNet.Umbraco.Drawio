@@ -46,7 +46,7 @@ jobs:
           persist-credentials: false
 
       # Before anything else, so that a draw.io update under another license stops here. Nothing merges past a failure.
-      - name: Check draw.io's license terms
+      - name: Check draw.io's license
         run: ./scripts/Test-DrawioLicense.ps1
 
       - name: Test the license check and the fork's update

@@ -1,7 +1,5 @@
 BeforeAll {
     $sync = Join-Path $PSScriptRoot 'Sync-DrawioFork.ps1'
-    $terms = Join-Path $PSScriptRoot '../external/drawio-terms'
-    $current = (Get-ChildItem -LiteralPath $terms -Directory | Sort-Object { [version] $_.Name } | Select-Object -Last 1).FullName
     $env:GITHUB_REPOSITORY = 'owner/repository'
     $env:GITHUB_REPOSITORY_OWNER = 'owner'
 
@@ -22,8 +20,8 @@ Describe 'Bringing the fork up to date' {
         $folder = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
         $upstream = "$folder/upstream"
         $fork = "$folder/fork"
-        Copy-Item -LiteralPath $current -Destination (New-Item -ItemType Directory -Path $folder) -Recurse
-        Rename-Item -LiteralPath "$folder/$(Split-Path $current -Leaf)" 'upstream'
+        New-Item -ItemType Directory -Path $upstream | Out-Null
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../external/drawio-LICENSE') -Destination "$upstream/LICENSE"
         git -C $upstream init --quiet --initial-branch dev
         $first = New-Release '40.0.9'
         git clone --quiet --bare $upstream $fork
@@ -49,24 +47,19 @@ Describe 'Bringing the fork up to date' {
         $issues | Should -HaveCount 0
     }
 
-    It 'leaves the fork alone and opens one issue when the terms change' {
-        Set-Content -LiteralPath "$upstream/LICENSE" 'Commercial license. Ask @sales. ~~~~~~'
+    It 'leaves the fork alone and opens one issue for each new license' {
+        Set-Content -LiteralPath "$upstream/LICENSE" 'Commercial license.'
         New-Release '41.0.0' | Out-Null
         Invoke-Sync | Out-Null
         $LASTEXITCODE | Should -Be 0
         New-Release '41.0.1' | Out-Null
-        Invoke-Sync | Should -BeLike '*Issue 1 already reports these terms.'
-        Get-ForkCommit 'refs/heads/dev' | Should -Be $first
-        Get-ForkCommit 'refs/tags/v41.0.0' | Should -BeNullOrEmpty
-        $issues | Should -HaveCount 1
-        $issues[0].title | Should -Be 'draw.io v41.0.0 changes its license terms'
-        $issues[0].body | Should -BeLike '*LICENSE changed:*+ Commercial license.*+ Ask @sales.*'
-        ([regex]::Matches($issues[0].body, '~~~~~~')).Count | Should -Be 2
-
-        Set-Content -LiteralPath "$upstream/LICENSE" 'Yet another license.'
+        Invoke-Sync | Should -BeLike '*Issue 1 already reports this license.'
+        Remove-Item -LiteralPath "$upstream/LICENSE"
         New-Release '41.0.2' | Out-Null
         Invoke-Sync | Out-Null
-        $issues | Should -HaveCount 2
+        $issues.title | Should -Be 'draw.io v41.0.0 changed its license', 'draw.io v41.0.2 changed its license'
+        Get-ForkCommit 'refs/heads/dev' | Should -Be $first
+        Get-ForkCommit 'refs/tags/v41.0.0' | Should -BeNullOrEmpty
     }
 
     It 'adds only the tag when the fork already has the release' {

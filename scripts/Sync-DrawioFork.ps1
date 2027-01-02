@@ -1,31 +1,30 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-Brings the fork of draw.io up to draw.io's newest release, unless that release changes the license terms.
+Brings the fork of draw.io up to draw.io's newest release, unless that release changes the license.
 
 .DESCRIPTION
-Finds draw.io's newest release tag and compares its terms with external/drawio-terms, through Test-DrawioLicense.ps1.
+Finds draw.io's newest release tag and checks its LICENSE file with Test-DrawioLicense.ps1.
 
-With the accepted terms, it moves the fork's branch forward to the release and adds the release's tag. It never forces a
+With the accepted license, it moves the fork's branch forward to the release and adds the release's tag. It never forces a
 push: a tag that upstream has moved, or a release that does not build on the fork's branch, stops it with an error.
 
-With other terms, it leaves the fork as it is and opens an issue in this repository that shows what changed. Later
-releases with the same terms open no further issue, also after the issue is closed.
+With another license, it leaves the fork as it is and opens an issue in this repository. Later releases with the same
+license open no further issue, also after the issue is closed.
 
 .PARAMETER Upstream
 The address of draw.io's own repository.
 
 .PARAMETER Fork
-The address to push to. Empty only checks the terms.
+The address to push to.
 
 .PARAMETER Branch
 The branch that draw.io releases from.
 #>
 param(
     [string] $Upstream = 'https://github.com/jgraph/drawio.git',
-    [string] $Fork = '',
-    [string] $Branch = 'dev',
-    [string] $Accepted = (Join-Path $PSScriptRoot '../external/drawio-terms')
+    [Parameter(Mandatory)][string] $Fork,
+    [string] $Branch = 'dev'
 )
 $ErrorActionPreference = 'Stop'
 
@@ -65,37 +64,29 @@ try {
     Invoke-Git -C $work fetch --quiet --depth 1 $Upstream "refs/tags/$tag`:refs/tags/$tag"
     Invoke-Git -C $work checkout --quiet $tag
 
-    $report = @(& (Join-Path $PSScriptRoot 'Test-DrawioLicense.ps1') -Source $work -Accepted $Accepted)
+    $report = @(& (Join-Path $PSScriptRoot 'Test-DrawioLicense.ps1') -Source $work)
     if ($LASTEXITCODE -ne 0) {
         $report | Write-Host
-        # The first line names the release. The rest is the same for each later release with these terms.
-        $changes = @($report | Select-Object -Skip 1 | Where-Object { $_ -notlike '::*' }) -join "`n"
-        $mark = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($changes))).Substring(0, 16)
-        $mark = "drawio-terms-$($mark.ToLowerInvariant())"
-        $known = gh issue list --state all --limit 1000 --json number,body | ConvertFrom-Json | Where-Object { $_.body -like "*$mark*" } | Select-Object -First 1
+        # Names the new license, so that later releases with the same one open no further issue.
+        $license = Join-Path $work 'LICENSE'
+        $mark = "drawio-license-$((Test-Path -LiteralPath $license) ? (Invoke-Git hash-object $license) : 'removed')"
+        $reported = gh issue list --state all --limit 1000 --json number,body
         if ($LASTEXITCODE -ne 0) { throw 'Could not read the issues.' }
-        if ($known) { Write-Host "Issue $($known.number) already reports these terms."; exit 0 }
+        $known = $reported | ConvertFrom-Json | Where-Object { $_.body -like "*$mark*" } | Select-Object -First 1
+        if ($known) { Write-Host "Issue $($known.number) already reports this license."; exit 0 }
         $file = Join-Path $work 'issue.md'
-        # GitHub takes 65536 characters.
-        if ($changes.Length -gt 50000) { $changes = $changes.Substring(0, 50000) + "`n[The workflow run shows the rest.]" }
-        # A fence of tildes keeps upstream's text from being read as Markdown, links or mentions.
         @(
-            "draw.io $tag has other license terms than the ones this project accepted. The fork and the package stay on the release they have."
+            "[draw.io $tag](https://github.com/jgraph/drawio/tree/$tag) changed or removed its LICENSE file. The fork and the package stay on the release they have until someone checks in."
             ''
-            '~~~~~~text'
-            $changes.Trim().Replace('~~~~~~', '')
-            '~~~~~~'
-            ''
-            "[What to do now](https://github.com/$env:GITHUB_REPOSITORY/blob/main/docs/drawio-license.md#when-the-terms-change)"
+            "[What to do now](https://github.com/$env:GITHUB_REPOSITORY/blob/main/docs/drawio-license.md)"
             ''
             "<!-- $mark -->"
         ) | Set-Content -LiteralPath $file -Encoding utf8
-        gh issue create --title "draw.io $tag changes its license terms" --body-file $file --assignee $env:GITHUB_REPOSITORY_OWNER
+        gh issue create --title "draw.io $tag changed its license" --body-file $file --assignee $env:GITHUB_REPOSITORY_OWNER
         if ($LASTEXITCODE -ne 0) { throw 'Could not open the issue.' }
         exit 0
     }
 
-    if (-not $Fork) { Write-Host 'There is no fork to bring up to date.'; exit 0 }
     $held = (Get-Releases $Fork)[$tag]
     if ($held -eq $commit) { Write-Host "The fork already has $tag."; exit 0 }
     if ($held) { throw "draw.io moved its tag $tag from $held to $commit. The fork keeps its own." }
