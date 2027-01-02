@@ -1,7 +1,7 @@
 name: draw.io fork
 
 # Each Sunday, before Dependabot looks for updates, brings the fork of draw.io that external/drawio comes from up to
-# draw.io's newest release. A release that changes the license terms stays out of the fork and gets an issue here.
+# draw.io's newest release. A release that changes the license stays out of the fork and gets an issue here.
 # docs/drawio-license.md describes the fork, its key and what to do about such an issue.
 on:
   schedule:
@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
 
       # The key opens the fork only. docs/drawio-license.md says how to replace it.
-      - name: Check the license terms and bring the fork up to date
+      - name: Check the license and bring the fork up to date
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

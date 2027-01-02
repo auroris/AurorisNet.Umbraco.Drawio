@@ -28,7 +28,7 @@ Invoke-Pester scripts
 
 ## Updating draw.io
 
-A new release has to come under the license terms the project accepted. CI and the **Release** workflow stop any other. See [draw.io's license](drawio-license.md).
+CI and the **Release** workflow stop a draw.io release whose `LICENSE` file changed. See [draw.io's license](drawio-license.md).
 
 Upstream fixes vulnerabilities in its newest release only. Its one branch is `dev`, which gets a tagged commit for each release and now and then a commit of its own, so check out a tag. The submodule comes from the project's [fork](drawio-license.md#the-fork), which the **draw.io fork** workflow brings up to draw.io's newest release each Sunday. Start it by hand to have a release sooner.
 
@@ -38,7 +38,7 @@ git -C external/drawio checkout v33.0.9
 ```
 
 1. Name the release and its commit in `THIRD-PARTY-NOTICES.md`. `Test-Packages.ps1` compares both with the submodule.
-2. Run `./scripts/Test-DrawioLicense.ps1`. If it fails, stop and follow [When the terms change](drawio-license.md#when-the-terms-change).
+2. Run `./scripts/Test-DrawioLicense.ps1`. If it fails, stop and follow [draw.io's license](drawio-license.md#when-the-license-changes).
 3. Read draw.io's `ChangeLog` and `README.md` for changes to embed mode or the supported browsers.
 4. Look for new URL parameters that choose a server or a key (`urlParams[` in `src/main/webapp/js/diagramly`) and add them to `DrawioScripts.ServerParameters`.
 5. Run the editor tests. They cover the parts of draw.io that the packages depend on: embed messages, export, libraries, plugins and the two configuration scripts.

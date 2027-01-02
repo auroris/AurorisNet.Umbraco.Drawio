@@ -72,7 +72,7 @@ jobs:
           persist-credentials: false
 
       # Runs even when the release skips the tests.
-      - name: Check draw.io's license terms
+      - name: Check draw.io's license
         run: ./scripts/Test-DrawioLicense.ps1
 
       # global.json keeps the build on a .NET 10 SDK, whichever other SDKs the runner has.
