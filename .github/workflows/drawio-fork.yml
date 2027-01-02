@@ -1,0 +1,52 @@
+name: draw.io fork
+
+# Each Sunday, before Dependabot looks for updates, brings the fork of draw.io that external/drawio comes from up to
+# draw.io's newest release. A release that changes the license terms stays out of the fork and gets an issue here.
+# docs/drawio-license.md describes the fork, its key and what to do about such an issue.
+on:
+  schedule:
+    - cron: '17 9 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: drawio-fork
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  sync:
+    name: Bring the fork up to date
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The key opens the fork only. Without a fork in .gitmodules, the run just checks the newest release's terms.
+      - name: Check the license terms and bring the fork up to date
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FORK_KEY: ${{ secrets.DRAWIO_FORK_KEY }}
+        run: |
+          $url = git config --file .gitmodules submodule.external/drawio.url
+          if ($url -eq 'https://github.com/jgraph/drawio.git') { ./scripts/Sync-DrawioFork.ps1; exit $LASTEXITCODE }
+          if (-not $env:FORK_KEY) { throw 'The secret DRAWIO_FORK_KEY is missing, so the fork cannot be brought up to date.' }
+          $ssh = Join-Path $env:RUNNER_TEMP 'ssh'
+          New-Item -ItemType Directory -Path $ssh | Out-Null
+          [IO.File]::WriteAllText("$ssh/key", $env:FORK_KEY.Replace("`r", '').Trim() + "`n")
+          chmod 600 "$ssh/key"
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$ssh/known_hosts"
+          $env:GIT_SSH_COMMAND = "ssh -i $ssh/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$ssh/known_hosts"
+          ./scripts/Sync-DrawioFork.ps1 -Fork $url.Replace('https://github.com/', 'git@github.com:')
+          exit $LASTEXITCODE
