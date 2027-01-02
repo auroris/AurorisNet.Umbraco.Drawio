@@ -6,7 +6,7 @@
     <Version>0.0.0-dev</Version>
     <Authors>Auroris</Authors>
     <Description>Self-hosted draw.io for Umbraco 17 and 18. Bundles the draw.io web app locally and automatically installs AurorisNet.Umbraco.Drawio—install this instead of the base package for offline use.</Description>
-    <PackageTags>umbraco;umbraco-marketplace;drawio;diagrams.net;offline;selfhosted</PackageTags>
+    <PackageTags>umbraco;drawio;diagrams.net;offline;selfhosted</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
