@@ -71,9 +71,9 @@ jobs:
           submodules: true
           persist-credentials: false
 
-      # Runs even when the release skips the tests.
-      - name: Check draw.io's license terms
-        run: ./scripts/Test-DrawioLicense.ps1
+      # docs/drawio-license.md says what to do when this fails.
+      - name: Check draw.io's license
+        run: git diff --no-index external/drawio-LICENSE external/drawio/LICENSE
 
       # global.json keeps the build on a .NET 10 SDK, whichever other SDKs the runner has.
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0

@@ -1,8 +1,7 @@
 name: draw.io fork
 
-# Each Sunday, before Dependabot looks for updates, brings the fork of draw.io that external/drawio comes from up to
-# draw.io's newest release. A release that changes the license terms stays out of the fork and gets an issue here.
-# docs/drawio-license.md describes the fork, its key and what to do about such an issue.
+# Each Sunday, brings auroris/drawio up to date with jgraph/drawio, until draw.io changes or removes its LICENSE file.
+# See docs/drawio-license.md.
 on:
   schedule:
     - cron: '17 9 * * 0'
@@ -10,42 +9,31 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: drawio-fork
-  cancel-in-progress: false
-
-defaults:
-  run:
-    shell: pwsh
+  issues: write
 
 jobs:
   sync:
-    name: Bring the fork up to date
+    name: Follow draw.io
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: read
-      issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # The key opens the fork only. docs/drawio-license.md says how to replace it.
-      - name: Check the license terms and bring the fork up to date
+      - name: Update the fork
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
           FORK_KEY: ${{ secrets.DRAWIO_FORK_KEY }}
         run: |
-          $url = git config --file .gitmodules submodule.external/drawio.url
-          if (-not $env:FORK_KEY) { throw 'The secret DRAWIO_FORK_KEY is missing, so the fork cannot be brought up to date.' }
-          $ssh = Join-Path $env:RUNNER_TEMP 'ssh'
-          New-Item -ItemType Directory -Path $ssh | Out-Null
-          [IO.File]::WriteAllText("$ssh/key", $env:FORK_KEY.Replace("`r", '').Trim() + "`n")
-          chmod 600 "$ssh/key"
-          gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$ssh/known_hosts"
-          $env:GIT_SSH_COMMAND = "ssh -i $ssh/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$ssh/known_hosts"
-          ./scripts/Sync-DrawioFork.ps1 -Fork $url.Replace('https://github.com/', 'git@github.com:')
-          exit $LASTEXITCODE
+          git clone --quiet --bare --single-branch --branch dev https://github.com/jgraph/drawio.git drawio.git
+          if ! git -C drawio.git show dev:LICENSE | cmp external/drawio-LICENSE -; then
+            title='draw.io changed its license'
+            gh issue list --json title --jq '.[].title' | grep -qxF "$title" ||
+              gh issue create --title "$title" --assignee "$GITHUB_REPOSITORY_OWNER" --body 'The fork and the package stay where they are until someone checks in. See docs/drawio-license.md.'
+            exit
+          fi
+          (umask 077; tr -d '\r' <<< "$FORK_KEY" > key)
+          export GIT_SSH_COMMAND="ssh -i $PWD/key -o StrictHostKeyChecking=accept-new"
+          git -C drawio.git push --tags git@github.com:auroris/drawio.git dev
