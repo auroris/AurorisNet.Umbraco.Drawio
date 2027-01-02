@@ -2,5 +2,3 @@
 * text=auto eol=lf
 # The icon library and images are data; never normalize them.
 *.png binary
-# The accepted draw.io license, byte for byte as draw.io published it.
-external/drawio-LICENSE -text
