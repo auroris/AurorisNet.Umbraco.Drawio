@@ -58,13 +58,13 @@ Staying has a price. draw.io fixes vulnerabilities in its newest release only, s
 
 ## The fork
 
-`external/drawio` comes from a fork of [jgraph/drawio](https://github.com/jgraph/drawio) on the owner's account, so the package can still be built if draw.io's repository is deleted, made private or rewritten. GitHub keeps a public fork in each of these cases. Releases on nuget.org keep their copy of draw.io too.
+`external/drawio` comes from [auroris/drawio](https://github.com/auroris/drawio), a fork of [jgraph/drawio](https://github.com/jgraph/drawio), so the package can still be built if draw.io's repository is deleted, made private or rewritten. GitHub keeps a public fork in each of these cases. Releases on nuget.org keep their copy of draw.io too.
 
 Each Sunday the **draw.io fork** workflow of this repository moves the fork's `dev` branch to draw.io's newest release and adds its tag, which is what Dependabot reads. It only moves forward. If draw.io changes its terms, the fork stays where it is and an issue opens here, once for each new set of terms.
 
 The workflow runs here because GitHub switches off scheduled workflows in a fork, and a workflow file there would make the fork differ from draw.io. Leave Actions off in the fork, so that draw.io's own workflows do not run.
 
-To set it up, with the [GitHub CLI](https://cli.github.com) in PowerShell:
+To set it up again, or to replace the key, with the [GitHub CLI](https://cli.github.com) in PowerShell:
 
 ```powershell
 gh repo fork jgraph/drawio --clone=false
@@ -74,4 +74,4 @@ Get-Content drawio-fork -Raw | gh secret set DRAWIO_FORK_KEY --repo auroris/Auro
 Remove-Item drawio-fork, drawio-fork.pub
 ```
 
-The key can write to the fork and nothing else. Then name the fork in `.gitmodules`, run `git submodule sync`, and start the workflow once. While `.gitmodules` still names draw.io's own repository, the workflow only checks the newest release's terms.
+Skip the first line if the fork exists. The key can write to the fork and nothing else. Start the **draw.io fork** workflow afterwards to try it.

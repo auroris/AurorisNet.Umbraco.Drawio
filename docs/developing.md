@@ -30,7 +30,7 @@ Invoke-Pester scripts
 
 A new release has to come under the license terms the project accepted. CI and the **Release** workflow stop any other. See [draw.io's license](drawio-license.md).
 
-Upstream fixes vulnerabilities in its newest release only. Its one branch is `dev`, which gets a tagged commit for each release and now and then a commit of its own, so check out a tag.
+Upstream fixes vulnerabilities in its newest release only. Its one branch is `dev`, which gets a tagged commit for each release and now and then a commit of its own, so check out a tag. The submodule comes from the project's [fork](drawio-license.md#the-fork), which the **draw.io fork** workflow brings up to draw.io's newest release each Sunday. Start it by hand to have a release sooner.
 
 ```powershell
 git -C external/drawio fetch --depth 1 origin tag v33.0.9
